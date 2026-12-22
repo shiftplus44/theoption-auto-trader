@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>theoption 自動判定（デモ）</title>
 <style>
 body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
@@ -19,11 +22,14 @@ pre{white-space:pre-wrap;word-break:break-word;background:#020617;border-radius:
 <body>
 <main>
 <h1>theoption 自動判定</h1>
-<p class="small">お試し環境専用です。相場を確認し、HIGH / LOWを自動で決めます。初回は1,000円、次回からは残高の3%です。ページを開いている間、5分ごとに確認します。</p>
+<p class="small">お試し環境専用です。相場を確認し、HIGH / LOWを自動で決めます。初回は1,000円、次回からは残高の3%です。開始ボタンを押した後、5分ごとに確認します。1日5回までです。</p>
 <div class="card">
 <label>お試しAPIキー</label>
 <input id="key" type="password" autocomplete="off" placeholder="最初に1回だけ入力">
 <button id="start">自動判定を開始</button>
+<button id="stop" style="background:#475569">停止</button>
+<button id="reload" style="background:#0ea5e9">最新版に更新</button>
+<p class="small">バージョン 2026-12-22 23:15</p>
 <div id="decision">待機中</div>
 <pre id="log">APIキーを入れて開始してください。</pre>
 </div>
@@ -33,7 +39,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:#020617;border-radius:
 const API="https://apidemo.theoption.com/v1";
 const $=id=>document.getElementById(id);
 $("key").value=localStorage.getItem("theoptionDemoKey")||"";
-let running=false;
+let running=false,timer=null;
 function log(x){$("log").textContent=typeof x==="string"?x:JSON.stringify(x,null,2)}
 async function post(path,body){
   const r=await fetch(API+path,{method:"POST",headers:{"Authorization":"Bearer "+$("key").value.trim(),"Content-Type":"application/json"},body:JSON.stringify(body)});
@@ -78,6 +84,10 @@ async function run(){
     const up=score>=0;
     const detail="現在値 "+price.toFixed(3)+"\n20MA "+ma20.toFixed(3)+" / 200MA "+ma200.toFixed(3)+"\nRSI "+r.toFixed(1)+" / BB z "+z.toFixed(2)+"\n日足 "+dailyPrice.toFixed(3)+" / 日足20MA "+dailyMa20.toFixed(3)+"\nスコア "+score+"\n残高 "+balanceValue(balance).toLocaleString()+"円";
     if(events.length){$("decision").textContent="見送り";log("重要指標が近いため注文しません。\n\n"+detail);return}
+    const today=new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Tokyo"});
+    const countKey="theoptionTradeCount:"+today;
+    const todayCount=Number(localStorage.getItem(countKey)||0);
+    if(todayCount>=5){$("decision").textContent="本日終了";log("1日5回の上限に達したため注文しません。\n\n"+detail);return}
     const dir=up?"HIGH":"LOW";
     const first=!localStorage.getItem("theoptionFirstTradeDone");
     const amount=first?1000:Math.max(1000,Math.floor(balanceValue(balance)*0.03/100)*100);
@@ -86,13 +96,14 @@ async function run(){
     if(localStorage.getItem("theoptionLastExpiry")===stamp){$("decision").textContent=dir;log("この判定時刻は注文済みです。\n\n"+detail);return}
     $("decision").textContent=dir;
     const result=await post("/trading/buy",{contract:"USDJPY|FE|15M|HIGHLOW|"+dir,amount:amount,order_type:"market",order_properties:{expiration_time:stamp}});
-    if(result.status==="success"){localStorage.setItem("theoptionFirstTradeDone","1");localStorage.setItem("theoptionLastExpiry",stamp)}
+    if(result.status==="success"){localStorage.setItem("theoptionFirstTradeDone","1");localStorage.setItem("theoptionLastExpiry",stamp);localStorage.setItem(countKey,String(todayCount+1))}
     log(dir+" / "+amount.toLocaleString()+"円\n判定 "+exp.toLocaleTimeString("ja-JP")+"\n\n"+detail+"\n\n"+JSON.stringify(result,null,2));
   }catch(e){$("decision").textContent="エラー";log(String(e.message||e))}
   finally{running=false}
 }
-$("start").onclick=()=>{run();setInterval(run,5*60*1000)};
-if($("key").value)run();
+$("start").onclick=()=>{if(timer)return;run();timer=setInterval(run,5*60*1000)};
+$("stop").onclick=()=>{if(timer)clearInterval(timer);timer=null;$("decision").textContent="停止中";log("自動判定を停止しました。")};
+$("reload").onclick=()=>{location.href=location.pathname+"?v="+Date.now()};
 </script>
 </body>
 </html>
