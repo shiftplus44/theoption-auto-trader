@@ -1,84 +1,92 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>theoption デモ判定</title>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>theoption 自動判定（デモ）</title>
 <style>
-body{font-family:-apple-system,sans-serif;margin:0;background:#0f172a;color:#e2e8f0;padding:20px}
-.card{background:#1e293b;border-radius:16px;padding:18px;margin-bottom:14px}
-h1{font-size:22px;margin:0 0 6px} .sub{color:#94a3b8;font-size:14px}
-label{display:block;margin:14px 0 6px;font-size:14px;color:#cbd5e1}
-input,select{width:100%;box-sizing:border-box;padding:13px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:17px}
-button{width:100%;padding:15px;border:0;border-radius:12px;font-size:17px;font-weight:700;margin-top:12px}
-.primary{background:#6366f1;color:#fff}.order{background:#059669;color:#fff}.order:disabled{background:#475569;color:#94a3b8}
-.check{display:flex;gap:10px;align-items:flex-start;background:#0f172a;padding:12px;border-radius:10px;margin-top:9px}
-.check input{width:22px;height:22px;flex:none}
-#log{white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.55;color:#cbd5e1}
-.warn{color:#fbbf24;font-size:14px;line-height:1.5}
-</style></head><body>
-<div class="card"><h1>theoption デモ判定</h1><div class="sub">お試し環境専用です。リアル注文はできません。</div>
-<label>お試しAPIキー（このSafari内に保存）</label>
-<input id="key" type="password" autocomplete="off" placeholder="最初に1回だけ貼り付け">
-<button class="primary" id="balanceBtn">残高照会で接続テスト</button></div>
-
-<div class="card"><h1>ロジック判定</h1>
-<label>方向</label><select id="dir"><option value="HIGH">HIGH（上がる）</option><option value="LOW">LOW（下がる）</option></select>
-<label>金額（円）</label><input id="amount" type="number" value="1000" min="1000" step="1000">
-<div id="checks"></div>
-<p class="warn">全部チェックできた時だけ注文ボタンが押せます。1つでも欠けたら見送りです。</p>
-<button class="order" id="orderBtn" disabled>条件そろったのでデモ注文</button></div>
-
-<div class="card"><h1>結果</h1><div id="log">まず残高照会で接続テストしてください。</div></div>
+body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}
+main{max-width:560px;margin:auto;padding:24px 18px 40px}
+.card{background:#1e293b;border:1px solid #334155;border-radius:18px;padding:20px;margin:14px 0}
+h1{font-size:24px} label{display:block;margin:14px 0 6px;color:#cbd5e1}
+input{box-sizing:border-box;width:100%;padding:14px;border-radius:12px;border:1px solid #475569;background:#0f172a;color:white;font-size:16px}
+button{width:100%;padding:16px;border:0;border-radius:14px;background:#6366f1;color:white;font-size:17px;font-weight:700;margin-top:16px}
+#decision{font-size:34px;font-weight:800;text-align:center;margin:10px 0}
+pre{white-space:pre-wrap;word-break:break-word;background:#020617;border-radius:12px;padding:14px;line-height:1.55}
+.small{color:#94a3b8;font-size:13px;line-height:1.6}
+</style>
+</head>
+<body>
+<main>
+<h1>theoption 自動判定</h1>
+<p class="small">お試し環境専用です。相場を確認し、HIGH / LOW / 見送りを自動で決めます。初回は1,000円、次回からは残高の3%です。ページを開いている間、5分ごとに確認します。</p>
+<div class="card">
+<label>お試しAPIキー</label>
+<input id="key" type="password" autocomplete="off" placeholder="最初に1回だけ入力">
+<button id="start">自動判定を開始</button>
+<div id="decision">待機中</div>
+<pre id="log">APIキーを入れて開始してください。</pre>
+</div>
+<p class="small">条件がそろわない時は注文しません。リアル注文はできません。</p>
+</main>
 <script>
-const API='https://apidemo.theoption.com/v1';
-const items=[
- '1時間足で価格が20MAの方向側にあり、20MAも同じ方向に傾いている',
- 'RSIが行き過ぎていない（HIGHは45〜65、LOWは35〜55）',
- 'ボリンジャーバンド±2σへ張り付いた方向を追いかけていない',
- '判定までに重要指標の発表がない',
- '日足と1時間足の方向が同じ',
- 'レンジの真ん中ではなく、端から流れ方向に入る',
- '今日の連敗は2回未満'
-];
-const checks=document.getElementById('checks'), orderBtn=document.getElementById('orderBtn'), log=document.getElementById('log');
-items.forEach((t,i)=>{checks.insertAdjacentHTML('beforeend','<label class="check"><input type="checkbox" id="c'+i+'"><span>'+t+'</span></label>')});
-function refresh(){orderBtn.disabled=!items.every((_,i)=>document.getElementById('c'+i).checked)}
-checks.addEventListener('change',refresh);
-const keyInput=document.getElementById('key');
-keyInput.value=localStorage.getItem('theoptionDemoKey')||'';
-function key(){const k=keyInput.value.trim();if(k)localStorage.setItem('theoptionDemoKey',k);return k}
+const API="https://apidemo.theoption.com/v1";
+const $=id=>document.getElementById(id);
+$("key").value=localStorage.getItem("theoptionDemoKey")||"";
+let running=false;
+function log(x){$("log").textContent=typeof x==="string"?x:JSON.stringify(x,null,2)}
 async function post(path,body){
- const k=key(); if(!k) throw new Error('APIキーが未入力です');
- const r=await fetch(API+path,{method:'POST',headers:{'Authorization':'Bearer '+k,'Content-Type':'application/json'},body:JSON.stringify(body)});
- const text=await r.text(); let data; try{data=JSON.parse(text)}catch(e){data={raw:text}}
- if(!r.ok) throw new Error('HTTP '+r.status+' '+text);
- return data;
+  const r=await fetch(API+path,{method:"POST",headers:{"Authorization":"Bearer "+$("key").value.trim(),"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return await r.json();
 }
-function show(x){log.textContent=typeof x==='string'?x:JSON.stringify(x,null,2)}
-document.getElementById('balanceBtn').onclick=async()=>{
- show('接続テスト中…');
- try{show(await post('/wallet/balance',{}))}
- catch(e){show('つながりませんでした。\n'+e.message+'\n\nSafariから直接つなげない可能性があります。その場合はScriptable方式に切り替えます。')}
-};
-function nextExpiry(){
- const d=new Date(); d.setSeconds(0,0);
- d.setMinutes(Math.ceil((d.getMinutes()+8)/15)*15);
- return d.toISOString();
+async function closes(interval,range){
+  const u="https://query1.finance.yahoo.com/v8/finance/chart/JPY=X?interval="+interval+"&range="+range;
+  const d=await (await fetch(u)).json();
+  return d.chart.result[0].indicators.quote[0].close.filter(x=>typeof x==="number");
 }
-orderBtn.onclick=async()=>{
- const dir=document.getElementById('dir').value;
- const amount=Number(document.getElementById('amount').value);
- const expiry=nextExpiry();
- if(!confirm('デモ注文しますか？\nUSDJPY 15分 '+dir+'\n金額 '+amount.toLocaleString()+'円\n判定 '+new Date(expiry).toLocaleTimeString('ja-JP')))return;
- orderBtn.disabled=true; show('注文中…');
- try{
-  const data=await post('/trading/buy',{
-   contract:'USDJPY|FE|15M|HIGHLOW|'+dir,
-   amount:amount,
-   order_type:'market',
-   order_properties:{expiration_time:expiry}
-  });
-  show(data);
- }catch(e){show('注文できませんでした。\n'+e.message)}
- refresh();
-};
-</script></body></html>
+function sma(v,p,end){const e=end===undefined?v.length:end;const s=v.slice(e-p,e);return s.reduce((a,b)=>a+b,0)/s.length}
+function rsi(v,p){let g=0,l=0;for(let i=v.length-p;i<v.length;i++){const d=v[i]-v[i-1];if(d>0)g+=d;else l-=d}return l===0?100:100-100/(1+g/l)}
+function bz(v,p){const s=v.slice(-p),m=sma(v,p),sd=Math.sqrt(s.reduce((a,x)=>a+Math.pow(x-m,2),0)/p);return sd===0?0:(v[v.length-1]-m)/sd}
+async function danger(){
+  const events=await (await fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json")).json();
+  const now=Date.now();
+  return events.filter(e=>{const t=new Date(e.date).getTime();return(e.country==="USD"||e.country==="JPY")&&String(e.impact).toLowerCase()==="high"&&t>now-15*60000&&t<now+45*60000});
+}
+function expiry(){const d=new Date();d.setSeconds(0,0);d.setMinutes(Math.ceil((d.getMinutes()+8)/15)*15);return d}
+function balanceValue(b){return Number(b.balance||b.data?.balance||0)}
+async function run(){
+  if(running)return; running=true;
+  try{
+    if(!$("key").value.trim())throw new Error("APIキーを入れてください");
+    localStorage.setItem("theoptionDemoKey",$("key").value.trim());
+    $("decision").textContent="確認中…";
+    const balance=await post("/wallet/balance",{});
+    const hourly=await closes("60m","1mo");
+    const daily=await closes("1d","6mo");
+    if(hourly.length<205||daily.length<25)throw new Error("価格データが足りません");
+    const price=hourly.at(-1),ma20=sma(hourly,20),ma20Prev=sma(hourly,20,hourly.length-3),ma200=sma(hourly,200);
+    const dailyPrice=daily.at(-1),dailyMa20=sma(daily,20),r=rsi(hourly,14),z=bz(hourly,20);
+    const events=await danger();
+    const up=price>ma20&&ma20>ma20Prev&&price>ma200&&dailyPrice>dailyMa20&&r>=45&&r<=65&&z<1.8;
+    const down=price<ma20&&ma20<ma20Prev&&price<ma200&&dailyPrice<dailyMa20&&r>=35&&r<=55&&z>-1.8;
+    const detail="現在値 "+price.toFixed(3)+"\n20MA "+ma20.toFixed(3)+" / 200MA "+ma200.toFixed(3)+"\nRSI "+r.toFixed(1)+" / BB z "+z.toFixed(2)+"\n日足 "+dailyPrice.toFixed(3)+" / 日足20MA "+dailyMa20.toFixed(3)+"\n残高 "+balanceValue(balance).toLocaleString()+"円";
+    if(events.length){$("decision").textContent="見送り";log("重要指標が近いため注文しません。\n\n"+detail);return}
+    if(!up&&!down){$("decision").textContent="見送り";log("条件がそろっていません。\n\n"+detail);return}
+    const dir=up?"HIGH":"LOW";
+    const first=!localStorage.getItem("theoptionFirstTradeDone");
+    const amount=first?1000:Math.max(1000,Math.floor(balanceValue(balance)*0.03/100)*100);
+    const exp=expiry();
+    const stamp=exp.toISOString();
+    if(localStorage.getItem("theoptionLastExpiry")===stamp){$("decision").textContent=dir;log("この判定時刻は注文済みです。\n\n"+detail);return}
+    $("decision").textContent=dir;
+    const result=await post("/trading/buy",{contract:"USDJPY|FE|15M|HIGHLOW|"+dir,amount:amount,order_type:"market",order_properties:{expiration_time:stamp}});
+    if(result.status==="success"){localStorage.setItem("theoptionFirstTradeDone","1");localStorage.setItem("theoptionLastExpiry",stamp)}
+    log(dir+" / "+amount.toLocaleString()+"円\n判定 "+exp.toLocaleTimeString("ja-JP")+"\n\n"+detail+"\n\n"+JSON.stringify(result,null,2));
+  }catch(e){$("decision").textContent="エラー";log(String(e.message||e))}
+  finally{running=false}
+}
+$("start").onclick=()=>{run();setInterval(run,5*60*1000)};
+if($("key").value)run();
+</script>
+</body>
+</html>

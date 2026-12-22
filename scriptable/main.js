@@ -150,24 +150,11 @@ async function main() {
   }
 
   const dir = up ? "HIGH" : "LOW";
-  const amountAlert = new Alert();
-  amountAlert.title = "自動判定: " + dir;
-  amountAlert.message = detail + "\n\nデモ注文の金額を円で入れてください。";
-  amountAlert.addTextField("金額", "1000");
-  amountAlert.addAction("確認へ");
-  amountAlert.addCancelAction("やめる");
-  if (await amountAlert.presentAlert() !== 0) return;
-  const amount = Number(amountAlert.textFieldValue(0));
-  if (!amount || 1000 > amount) throw new Error("金額は1000円以上にしてください");
+  const firstTrade = !Keychain.contains("theoptionFirstTradeDone");
+  const bal = balanceValue(balance) || 0;
+  const amount = firstTrade ? 1000 : Math.max(1000, Math.floor(bal * 0.03 / 100) * 100);
 
   const expiry = nextExpiry();
-  const confirm = await alertBox(
-    "デモ注文の確認",
-    "USDJPY 15分 " + dir + "\n金額 " + amount.toLocaleString() + "円\n判定 " + expiry.toLocaleTimeString("ja-JP"),
-    ["注文する"]
-  );
-  if (confirm !== 0) return;
-
   const before = balanceValue(balance);
   const result = await post("/trading/buy", {
     contract: "USDJPY|FE|15M|HIGHLOW|" + dir,
@@ -175,6 +162,7 @@ async function main() {
     order_type: "market",
     order_properties: { expiration_time: expiry.toISOString() }
   });
+  if (result.status === "success") Keychain.set("theoptionFirstTradeDone", "1");
   await sleep(2000);
   let afterText = "注文後の残高は再照会できませんでした";
   try {
