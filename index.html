@@ -19,7 +19,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:#020617;border-radius:
 <body>
 <main>
 <h1>theoption 自動判定</h1>
-<p class="small">お試し環境専用です。相場を確認し、HIGH / LOW / 見送りを自動で決めます。初回は1,000円、次回からは残高の3%です。ページを開いている間、5分ごとに確認します。</p>
+<p class="small">お試し環境専用です。相場を確認し、HIGH / LOWを自動で決めます。初回は1,000円、次回からは残高の3%です。ページを開いている間、5分ごとに確認します。</p>
 <div class="card">
 <label>お試しAPIキー</label>
 <input id="key" type="password" autocomplete="off" placeholder="最初に1回だけ入力">
@@ -27,7 +27,7 @@ pre{white-space:pre-wrap;word-break:break-word;background:#020617;border-radius:
 <div id="decision">待機中</div>
 <pre id="log">APIキーを入れて開始してください。</pre>
 </div>
-<p class="small">条件がそろわない時は注文しません。リアル注文はできません。</p>
+<p class="small">重要指標が近い時だけ注文しません。リアル注文はできません。</p>
 </main>
 <script>
 const API="https://apidemo.theoption.com/v1";
@@ -67,11 +67,17 @@ async function run(){
     const price=hourly.at(-1),ma20=sma(hourly,20),ma20Prev=sma(hourly,20,hourly.length-3),ma200=sma(hourly,200);
     const dailyPrice=daily.at(-1),dailyMa20=sma(daily,20),r=rsi(hourly,14),z=bz(hourly,20);
     const events=await danger();
-    const up=price>ma20&&ma20>ma20Prev&&price>ma200&&dailyPrice>dailyMa20&&r>=45&&r<=65&&z<1.8;
-    const down=price<ma20&&ma20<ma20Prev&&price<ma200&&dailyPrice<dailyMa20&&r>=35&&r<=55&&z>-1.8;
-    const detail="現在値 "+price.toFixed(3)+"\n20MA "+ma20.toFixed(3)+" / 200MA "+ma200.toFixed(3)+"\nRSI "+r.toFixed(1)+" / BB z "+z.toFixed(2)+"\n日足 "+dailyPrice.toFixed(3)+" / 日足20MA "+dailyMa20.toFixed(3)+"\n残高 "+balanceValue(balance).toLocaleString()+"円";
+    let score=0;
+    if(price>ma20)score+=2;else score-=2;
+    if(ma20>ma20Prev)score+=1;else score-=1;
+    if(price>ma200)score+=2;else score-=2;
+    if(dailyPrice>dailyMa20)score+=1;else score-=1;
+    if(r>50)score+=1;else score-=1;
+    if(z>1.8)score-=1;
+    if(z<-1.8)score+=1;
+    const up=score>=0;
+    const detail="現在値 "+price.toFixed(3)+"\n20MA "+ma20.toFixed(3)+" / 200MA "+ma200.toFixed(3)+"\nRSI "+r.toFixed(1)+" / BB z "+z.toFixed(2)+"\n日足 "+dailyPrice.toFixed(3)+" / 日足20MA "+dailyMa20.toFixed(3)+"\nスコア "+score+"\n残高 "+balanceValue(balance).toLocaleString()+"円";
     if(events.length){$("decision").textContent="見送り";log("重要指標が近いため注文しません。\n\n"+detail);return}
-    if(!up&&!down){$("decision").textContent="見送り";log("条件がそろっていません。\n\n"+detail);return}
     const dir=up?"HIGH":"LOW";
     const first=!localStorage.getItem("theoptionFirstTradeDone");
     const amount=first?1000:Math.max(1000,Math.floor(balanceValue(balance)*0.03/100)*100);

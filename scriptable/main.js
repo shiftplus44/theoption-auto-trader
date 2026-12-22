@@ -126,26 +126,25 @@ async function main() {
   const z = bollingerZ(hourly, 20);
   const danger = await calendarClear();
 
-  const up =
-    price > ma20 && ma20 > ma20Prev && price > ma200 &&
-    dailyClosesPrice > dailyClosesMa20 && r >= 45 && 65 >= r && 1.8 > z;
-  const down =
-    ma20 > price && ma20Prev > ma20 && ma200 > price &&
-    dailyClosesMa20 > dailyClosesPrice && r >= 35 && 55 >= r && z > -1.8;
-
+  let score = 0;
+  if (price > ma20) score += 2; else score -= 2;
+  if (ma20 > ma20Prev) score += 1; else score -= 1;
+  if (price > ma200) score += 2; else score -= 2;
+  if (dailyClosesPrice > dailyClosesMa20) score += 1; else score -= 1;
+  if (r > 50) score += 1; else score -= 1;
+  if (z > 1.8) score -= 1;
+  if (-1.8 > z) score += 1;
+  const up = score >= 0;
+  const down = !up;
   const detail =
     "現在値 " + price.toFixed(3) + "\n" +
     "20MA " + ma20.toFixed(3) + " / 200MA " + ma200.toFixed(3) + "\n" +
     "RSI " + r.toFixed(1) + " / BB z " + z.toFixed(2) + "\n" +
     "日足 " + dailyClosesPrice.toFixed(3) + " / 日足20MA " + dailyClosesMa20.toFixed(3) + "\n" +
-    "APIお試し残高（注文前） " + yen(balanceValue(balance));
+    "スコア " + score + "\n" + "APIお試し残高（注文前） " + yen(balanceValue(balance));
 
   if (danger.length !== 0) {
     await alertBox("見送り", "重要指標が近いため注文しません。\n" + danger.map(e => e.country + " " + e.title).join("\n") + "\n\n" + detail);
-    return;
-  }
-  if (!up && !down) {
-    await alertBox("見送り", "条件がそろっていません。\n\n" + detail);
     return;
   }
 
