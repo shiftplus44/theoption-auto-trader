@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>theoption デモ判定</title>
+<style>
+body{font-family:-apple-system,sans-serif;margin:0;background:#0f172a;color:#e2e8f0;padding:20px}
+.card{background:#1e293b;border-radius:16px;padding:18px;margin-bottom:14px}
+h1{font-size:22px;margin:0 0 6px} .sub{color:#94a3b8;font-size:14px}
+label{display:block;margin:14px 0 6px;font-size:14px;color:#cbd5e1}
+input,select{width:100%;box-sizing:border-box;padding:13px;border-radius:10px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:17px}
+button{width:100%;padding:15px;border:0;border-radius:12px;font-size:17px;font-weight:700;margin-top:12px}
+.primary{background:#6366f1;color:#fff}.order{background:#059669;color:#fff}.order:disabled{background:#475569;color:#94a3b8}
+.check{display:flex;gap:10px;align-items:flex-start;background:#0f172a;padding:12px;border-radius:10px;margin-top:9px}
+.check input{width:22px;height:22px;flex:none}
+#log{white-space:pre-wrap;word-break:break-word;font-size:14px;line-height:1.55;color:#cbd5e1}
+.warn{color:#fbbf24;font-size:14px;line-height:1.5}
+</style></head><body>
+<div class="card"><h1>theoption デモ判定</h1><div class="sub">お試し環境専用です。リアル注文はできません。</div>
+<label>お試しAPIキー（このSafari内に保存）</label>
+<input id="key" type="password" autocomplete="off" placeholder="最初に1回だけ貼り付け">
+<button class="primary" id="balanceBtn">残高照会で接続テスト</button></div>
+
+<div class="card"><h1>ロジック判定</h1>
+<label>方向</label><select id="dir"><option value="HIGH">HIGH（上がる）</option><option value="LOW">LOW（下がる）</option></select>
+<label>金額（円）</label><input id="amount" type="number" value="1000" min="1000" step="1000">
+<div id="checks"></div>
+<p class="warn">全部チェックできた時だけ注文ボタンが押せます。1つでも欠けたら見送りです。</p>
+<button class="order" id="orderBtn" disabled>条件そろったのでデモ注文</button></div>
+
+<div class="card"><h1>結果</h1><div id="log">まず残高照会で接続テストしてください。</div></div>
+<script>
+const API='https://apidemo.theoption.com/v1';
+const items=[
+ '1時間足で価格が20MAの方向側にあり、20MAも同じ方向に傾いている',
+ 'RSIが行き過ぎていない（HIGHは45〜65、LOWは35〜55）',
+ 'ボリンジャーバンド±2σへ張り付いた方向を追いかけていない',
+ '判定までに重要指標の発表がない',
+ '日足と1時間足の方向が同じ',
+ 'レンジの真ん中ではなく、端から流れ方向に入る',
+ '今日の連敗は2回未満'
+];
+const checks=document.getElementById('checks'), orderBtn=document.getElementById('orderBtn'), log=document.getElementById('log');
+items.forEach((t,i)=>{checks.insertAdjacentHTML('beforeend','<label class="check"><input type="checkbox" id="c'+i+'"><span>'+t+'</span></label>')});
+function refresh(){orderBtn.disabled=!items.every((_,i)=>document.getElementById('c'+i).checked)}
+checks.addEventListener('change',refresh);
+const keyInput=document.getElementById('key');
+keyInput.value=localStorage.getItem('theoptionDemoKey')||'';
+function key(){const k=keyInput.value.trim();if(k)localStorage.setItem('theoptionDemoKey',k);return k}
+async function post(path,body){
+ const k=key(); if(!k) throw new Error('APIキーが未入力です');
+ const r=await fetch(API+path,{method:'POST',headers:{'Authorization':'Bearer '+k,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const text=await r.text(); let data; try{data=JSON.parse(text)}catch(e){data={raw:text}}
+ if(!r.ok) throw new Error('HTTP '+r.status+' '+text);
+ return data;
+}
+function show(x){log.textContent=typeof x==='string'?x:JSON.stringify(x,null,2)}
+document.getElementById('balanceBtn').onclick=async()=>{
+ show('接続テスト中…');
+ try{show(await post('/wallet/balance',{}))}
+ catch(e){show('つながりませんでした。\n'+e.message+'\n\nSafariから直接つなげない可能性があります。その場合はScriptable方式に切り替えます。')}
+};
+function nextExpiry(){
+ const d=new Date(); d.setSeconds(0,0);
+ d.setMinutes(Math.ceil((d.getMinutes()+8)/15)*15);
+ return d.toISOString();
+}
+orderBtn.onclick=async()=>{
+ const dir=document.getElementById('dir').value;
+ const amount=Number(document.getElementById('amount').value);
+ const expiry=nextExpiry();
+ if(!confirm('デモ注文しますか？\nUSDJPY 15分 '+dir+'\n金額 '+amount.toLocaleString()+'円\n判定 '+new Date(expiry).toLocaleTimeString('ja-JP')))return;
+ orderBtn.disabled=true; show('注文中…');
+ try{
+  const data=await post('/trading/buy',{
+   contract:'USDJPY|FE|15M|HIGHLOW|'+dir,
+   amount:amount,
+   order_type:'market',
+   order_properties:{expiration_time:expiry}
+  });
+  show(data);
+ }catch(e){show('注文できませんでした。\n'+e.message)}
+ refresh();
+};
+</script></body></html>
